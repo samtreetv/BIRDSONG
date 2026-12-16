@@ -605,6 +605,85 @@ const ORBTEX = SEATS.map(orbTex);
    the rim glows, one small shine sits top left. One shader for the world, its mirror twin, and the landing. ---------- */
 const ORB_T = { value: 0 };
 const ORB_FS = "precision highp float;\nuniform float uTime, opacity, uSpin, uSwipe, uDir, uBody, uLevel, uSeed, uFil, uSpark, uCore, uRim, uSpd, uCloud, uShine, uIri, uDetail, uExpo, uKnee;\nuniform vec3 uA, uB, uC, uA2, uB2, uC2, uTint;\nuniform vec2 uLook, uSquash;\nvarying vec2 vUv;\nfloat hsh(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\nfloat nse(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);\n  return mix(mix(mix(hsh(i), hsh(i + vec3(1,0,0)), f.x), mix(hsh(i + vec3(0,1,0)), hsh(i + vec3(1,1,0)), f.x), f.y),\n             mix(mix(hsh(i + vec3(0,0,1)), hsh(i + vec3(1,0,1)), f.x), mix(hsh(i + vec3(0,1,1)), hsh(i + vec3(1,1,1)), f.x), f.y), f.z); }\nfloat fbm(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++){ s += a * nse(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; } return s; }\nvoid main(){\n  vec2 q = (vUv - 0.5) / uBody; q /= uSquash; float r = length(q);\n  float sw = smoothstep(-0.35, 0.35, (uSwipe + uDir * q.x * 0.5) * 2.0);\n  vec3 A = mix(uA, uA2, sw), B = mix(uB, uB2, sw), C = mix(uC, uC2, sw);\n  float halo = exp(-max(r - 1.0, 0.0) * 2.6) * (0.4 + 0.45 * uLevel) * (1.0 - smoothstep(1.0, 0.48 / uBody, r));\n  vec3 col = mix(B, A, 0.4); float a = halo;\n  if (r < 1.0) {\n    vec3 n = vec3(q, sqrt(1.0 - r * r));\n    float ang = uTime * 0.35 * uSpd + uSpin, c = cos(ang), s = sin(ang);\n    vec3 p = vec3(c * n.x + s * n.z, n.y * 0.96 + n.z * 0.28, -s * n.x + c * n.z) + uSeed;\n    vec3 wp = p * 1.6 + vec3(0.0, uTime * 0.12 * uSpd, 0.0); float w = mix(nse(wp * 0.8) * 0.7 + nse(wp * 1.6 + 3.1) * 0.3, fbm(wp), uDetail);   // uDetail 0: only big soft shapes, no fine threads\n    float fil = 0.0, fil2 = 0.0;\n    if (uFil + uSpark > 0.0) { float th = fbm(p * 2.6 + w * 2.2 + uTime * 0.05 * uSpd); fil = pow(1.0 - abs(th * 2.0 - 1.0), 7.0); fil2 = pow(1.0 - abs(fbm(p * 4.2 + w * 3.0) * 2.0 - 1.0), 12.0); }\n    float depth = n.z;\n    vec3 body = mix(C, B, smoothstep(0.0, 0.95, depth * 0.7 + (w - 0.5) * uCloud + 0.28));\n    vec3 alt = mix(body, body.gbr, 0.55); alt *= dot(body, vec3(0.333)) / max(dot(alt, vec3(0.333)), 0.001);   // shift hue, keep brightness\n    body = mix(body, alt, uIri * smoothstep(0.2, 1.0, w + (1.0 - depth) * 0.6));\n    body = mix(body, B, 0.25);   // keep it in the orb's own colour\n    body += A * fil * uFil + vec3(1.0) * fil2 * uSpark;                       // threads of light\n    vec2 lc = q - uLook * 0.32; float core = exp(-dot(lc, lc) * 9.0);\n    body += mix(A, vec3(1.0), 0.6) * core * uCore * (1.0 + 0.15 * sin(uTime * 2.3)); // the bright core, leaning where you look\n    body += A * pow(1.0 - depth, 2.6) * uRim;                                // glowing rim\n    body += vec3(1.0) * pow(max(dot(n, normalize(vec3(-0.5, 0.6, 0.65))), 0.0), 28.0) * uShine;  // one small shine, top left\n    body += A * uLevel * 0.35;\n    float e = smoothstep(1.0, 0.965, r);\n    col = mix(col, body, e); a = max(e, halo);\n  }\n  col *= uExpo; col = col / (1.0 + col * uKnee);   // softer: lower exposure, highlights rolled off so nothing hits pure white\n  gl_FragColor = vec4(col * uTint, a * opacity);\n}\n";
+/* BIRDSONG v2 · the birds (BIRD_FS by GPT, from the orb shader; pixel grid follows the sprite) */
+const BIRD_FS = `precision highp float;
+uniform float uTime, opacity, uSpin, uSwipe, uDir, uBody, uLevel, uSeed, uFil, uSpark, uCore, uRim, uSpd, uCloud, uShine, uIri, uDetail, uExpo, uKnee;
+uniform vec3 uA, uB, uC, uA2, uB2, uC2, uTint;
+uniform vec2 uLook, uSquash;
+varying vec2 vUv;
+float hsh(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float nse(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hsh(i), hsh(i + vec3(1,0,0)), f.x), mix(hsh(i + vec3(0,1,0)), hsh(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hsh(i + vec3(0,0,1)), hsh(i + vec3(1,0,1)), f.x), mix(hsh(i + vec3(0,1,1)), hsh(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float fbm(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++){ s += a * nse(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; } return s; }
+void main(){
+  vec2 q = (vUv - 0.5) / uBody; q /= uSquash; float r = length(q);
+  // Continuous halo, discrete 32-cell silhouette at the world sprite scale.
+  float haloR = r;
+  float facing = uDir < 0.0 ? -1.0 : 1.0;
+  vec2 cell = floor(q * (32.0 * uBody)) + 0.5;
+  float x = cell.x * facing, y = cell.y;
+  q = cell / (32.0 * uBody);
+  float sw = smoothstep(-0.35, 0.35, (uSwipe + uDir * q.x * 0.5) * 2.0);
+  vec3 A = mix(uA, uA2, sw), B = mix(uB, uB2, sw), C = mix(uC, uC2, sw);
+  float halo = exp(-max(haloR - 1.0, 0.0) * 2.6) * (0.4 + 0.45 * uLevel) * (1.0 - smoothstep(1.0, 0.48 / uBody, haloR));
+  vec3 col = mix(B, A, 0.4); float a = halo;
+  // Rounded breast and forehead, a stepped bill and forked tail.
+  vec2 chest = (vec2(x,y)-vec2(-0.5,-0.8))/vec2(7.8,6.2);
+  vec2 head = (vec2(x,y)-vec2(3.0,2.2))/vec2(5.3,5.1);
+  float d = min(length(chest),length(head));
+  bool bill = x > 7.0 && x < 12.0 && abs(y-1.5) < 2.0-0.36*(x-7.0);
+  float tailY = y+0.16*(x+7.0);
+  bool tail = x < -5.0 && x > -13.0 && abs(tailY)<2.0+0.23*(-x-5.0)
+              && (x > -10.0 || abs(tailY)>0.48*(-x-10.0));
+  // Up, level, down, level. Voice brightens the wing without resetting phase.
+  float frame = floor(mod(uTime*(3.0+8.0*uSpd)+uSeed,4.0));
+  float lift = 1.0-abs(frame-2.0);
+  vec2 axis = abs(lift)<0.5 ? vec2(-1.0,0.0) : vec2(-0.60,0.80*lift);
+  vec2 rel = vec2(x-0.5,y);
+  float along = dot(rel,axis), crossWing = dot(rel,vec2(axis.y,-axis.x));
+  float width = 4.1-0.16*max(along-4.0,0.0);
+  float tip = 13.5-1.18*abs(crossWing)-1.8*floor(max(crossWing,0.0)*0.6);
+  bool wing = along > -2.0 && along < tip && abs(crossWing)<width
+           && (along>1.0 || length(vec2(along-1.0,crossWing))<3.5);
+  if (d < 1.0 || bill || tail || wing) {
+    r = min(d,1.0);
+    vec2 normalXY = length(head)<length(chest) ? head : chest;
+    if (tail || bill) { normalXY = vec2(0.8,0.3); }
+    if (wing) normalXY = vec2((along-4.0)/10.0,crossWing/width);
+    normalXY.x *= facing;
+    normalXY /= max(1.0,length(normalXY));
+    vec3 n = vec3(normalXY, sqrt(max(0.0,1.0-dot(normalXY,normalXY))));
+    float ang = uTime * 0.35 * uSpd + uSpin, c = cos(ang), s = sin(ang);
+    vec3 p = vec3(c * n.x + s * n.z, n.y * 0.96 + n.z * 0.28, -s * n.x + c * n.z) + uSeed;
+    vec3 wp = p * 1.6 + vec3(0.0, uTime * 0.12 * uSpd, 0.0); float w = mix(nse(wp * 0.8) * 0.7 + nse(wp * 1.6 + 3.1) * 0.3, fbm(wp), uDetail);   // uDetail 0: only big soft shapes, no fine threads
+    float fil = 0.0, fil2 = 0.0;
+    if (uFil + uSpark > 0.0) { float th = fbm(p * 2.6 + w * 2.2 + uTime * 0.05 * uSpd); fil = pow(1.0 - abs(th * 2.0 - 1.0), 7.0); fil2 = pow(1.0 - abs(fbm(p * 4.2 + w * 3.0) * 2.0 - 1.0), 12.0); }
+    float depth = n.z;
+    vec3 body = mix(C, B, smoothstep(0.0, 0.95, depth * 0.7 + (w - 0.5) * uCloud + 0.28));
+    vec3 alt = mix(body, body.gbr, 0.55); alt *= dot(body, vec3(0.333)) / max(dot(alt, vec3(0.333)), 0.001);   // shift hue, keep brightness
+    body = mix(body, alt, uIri * smoothstep(0.2, 1.0, w + (1.0 - depth) * 0.6));
+    body = mix(body, B, 0.25);   // keep it in the orb's own colour
+    body += A * fil * uFil + vec3(1.0) * fil2 * uSpark;                       // threads of light
+    vec2 lc = q - uLook * 0.32; float core = exp(-dot(lc, lc) * 9.0);
+    body += mix(A, vec3(1.0), 0.6) * core * uCore * (1.0 + 0.15 * sin(uTime * 2.3)); // the bright core, leaning where you look
+    body += A * pow(1.0 - depth, 2.6) * uRim;                                // glowing rim
+    body += vec3(1.0) * pow(max(dot(n, normalize(vec3(-0.5, 0.6, 0.65))), 0.0), 28.0) * uShine;  // one small shine, top left
+    body += A * uLevel * 0.35;
+    if (tail) body = mix(body,C,0.42);
+    if (wing) {
+      body = mix(body,C,0.36) + A*(0.08+0.16*uLevel);
+      if (along>tip-1.4 || crossWing < -width+0.8) body += A*0.32;
+    } else if (bill) body = mix(A,B,0.18);
+    vec2 eye = vec2(5.5,3.5)+sign(uLook)*step(vec2(0.32),abs(uLook));
+    if (all(lessThan(abs(vec2(x,y)-eye),vec2(0.5)))) body = C*0.12;
+    col = body;
+    a = 1.0;
+  }
+  col *= uExpo; col = col / (1.0 + col * uKnee);
+  col = min(col, vec3(0.985));
+  gl_FragColor = vec4(col * uTint, a * opacity);
+}`;
 const ORB_VS = 'uniform float rotation; varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); vec2 sc = vec2(length(modelMatrix[0].xyz), modelMatrix[1].y); mv.xy += position.xy * sc; gl_Position = projectionMatrix * mv; }';
 // v24: the 12 orbs Sam kept (Nov 28 2026), in his order. c body colour · a accent (inner light and rim) · s style
 const ORBS = [{"c": "#e8323c", "a": "#ffd166", "s": "P", "id": "23c"}, {"c": "#e23cc8", "a": "#7fe8ff", "s": "P", "id": "cc8"}, {"c": "#2fd65a", "a": "#ffe27a", "s": "P", "id": "65a"}, {"c": "#da6bff", "s": "L", "id": "bff"}, {"c": "#5ee6d0", "s": "P", "id": "6d0"}, {"c": "#b6ff3b", "s": "P", "id": "f3b"}, {"c": "#fff066", "s": "L", "id": "066"}, {"c": "#ffb08a", "s": "Q", "id": "08a"}, {"c": "#f6a123", "s": "P", "id": "123"}, {"c": "#4a3aff", "a": "#5ee6d0", "s": "P", "id": "aff"}, {"c": "#2277f5", "a": "#5ee6d0", "s": "L", "id": "7f5"}, {"c": "#8aa2ff", "s": "L", "id": "2ff"}];
@@ -618,7 +697,7 @@ function orbStyle(u, hex) { const st = ORB_ST[orbOf(hex).s] || ORB_ST.P; for (co
 let orbUniforms = function (hex, body) { const [a, b, c] = orbCols(hex); return { uTime: ORB_T, opacity: { value: 1 }, uA: { value: a }, uB: { value: b }, uC: { value: c }, uA2: { value: a.clone() }, uB2: { value: b.clone() }, uC2: { value: c.clone() },
   uTint: { value: new THREE.Color('#ffffff') }, uLook: { value: new THREE.Vector2() }, uSquash: { value: new THREE.Vector2(1, 1) }, uSpin: { value: 0 }, uSwipe: { value: -2 }, uDir: { value: 1 }, uBody: { value: body }, uLevel: { value: 0 }, uSeed: { value: Math.random() * 9 } }; }
 const _ou = orbUniforms; orbUniforms = (hex, body) => orbStyle(_ou(hex, body), hex);
-function orbMaterial(hex) { const m = new THREE.ShaderMaterial({ uniforms: Object.assign(orbUniforms(hex, .234), camUniforms()), vertexShader: ORB_VS, fragmentShader: ORB_FS, transparent: true, depthWrite: false }); m.rotation = 0; return m; }   // v27: every orb can carry a face
+function orbMaterial(hex) { const m = new THREE.ShaderMaterial({ uniforms: Object.assign(orbUniforms(hex, .234), camUniforms()), vertexShader: ORB_VS, fragmentShader: BIRD_FS, transparent: true, depthWrite: false }); m.rotation = 0; return m; }   // v27: every orb can carry a face
 function orbRecolor(m, hex) { const [a, b, c] = orbCols(hex), u = m.uniforms; orbStyle(u, hex); u.uA.value.copy(a); u.uB.value.copy(b); u.uC.value.copy(c); u.uA2.value.copy(a); u.uB2.value.copy(b); u.uC2.value.copy(c); }
 /* ---------- v27: cam-in-orb. The lab's final styles (Tint, Mist·Haze, Name, Plus, Hatch) on everyone's orb, and Breath, the soft light that swells when you talk ---------- */
 const CAM_HEAD = `uniform sampler2D uCam; uniform float uMode, uAmt, uMirror, uAsp, uZoom; uniform vec2 uCtr;
@@ -930,10 +1009,12 @@ function setBubble(A, msg) { const cur = A.bubble && A.bubble.userData.txt; if (
 function removeAvatar(A) { if (A.br) scene.remove(A.br); if (A.cvid) A.cvid.srcObject = null; if (A.hum) { try { A.hum.o.stop(); A.hum.p.disconnect(); } catch (e) {} A.hum = null; } scene.remove(A.sp); unTwin(A.sp); scene.remove(A.halo); dropSprite(A.label); dropSprite(A.bubble); }
 const SCALE = { label: 1, orb: 1 };
 const FORM = { k: 1, on: false, t: 0, pin: null, snap: false, O: null }; // your orb's size while it forms on float-in
+const _bd = new V3(), _br = new V3();
 function placeAvatar(A, p, dt) {
   const forming = A.mine && FORM.on, bob = MOT && !forming ? Math.sin(time * 2.1 + A.ph) * .25 : 0, k = SCALE.orb;
   A.sp.position.set(p.x, p.y + bob, p.z); const fk = forming ? .9 + .1 * Math.min(1, FORM.k) + Math.max(0, FORM.k - 1) : 1; A.sp.scale.setScalar(3.2 * k * (1 + A.level * .12) * fk);
   const U = A.sp.material.uniforms; if (U) { U.opacity.value = A.sp.material.opacity * (forming ? clamp(FORM.k, 0, 1) : 1); U.uLevel.value = A.level; }   // while forming it fades in where it stands
+  if (U && U.uDir) { _br.setFromMatrixColumn(camera.matrixWorld, 0); if (A._bp) { const v = _bd.copy(A.sp.position).sub(A._bp).dot(_br); if (Math.abs(v) > .02) A._bdir = v > 0 ? 1 : -1; } else A._bp = new V3(); A._bp.copy(A.sp.position); if (A._bdir) U.uDir.value = A._bdir; }   // birds face the way they travel, seen from the camera
   A.halo.position.copy(A.sp.position); A.halo.scale.setScalar(3.2 * k * (1.5 + A.level * 1.6)); A.halo.material.opacity = 0; breathFrame(A, dt);   // v27: Breath replaces the old halo
   if (A.label) { A.label.position.set(p.x, p.y + (A.bubble ? 3.2 : 2.4) * k, p.z); const s = A.label.userData, near = clamp(camera.position.distanceTo(p) / 30, .3, 1); A.label.scale.set(s.w * s.k * SCALE.label * near, s.h * s.k * SCALE.label * near, 1); A.label.material.opacity = clamp(1.6 - camera.position.distanceTo(p) / (220 * SCALE.label), .25, 1); }
   if (A.bubble) { A.bubble.position.set(p.x, p.y + 2.05 * k, p.z); const s = A.bubble.userData; A.bubble.scale.set(s.w * s.k * SCALE.label, s.h * s.k * SCALE.label, 1); }
@@ -2887,7 +2968,7 @@ function myoGL() {
   } catch (e) { MYO.r = null; return false; }
 }
 function myoMat(col, mode, amt) {
-  return new THREE.ShaderMaterial({ uniforms: Object.assign(orbUniforms(col, .46), myoCamU, { uMode: { value: mode }, uAmt: { value: amt } }), vertexShader: MVS, fragmentShader: ORB_FS, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+  return new THREE.ShaderMaterial({ uniforms: Object.assign(orbUniforms(col, .46), myoCamU, { uMode: { value: mode }, uAmt: { value: amt } }), vertexShader: MVS, fragmentShader: BIRD_FS, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
 }
 // ---- your cam and mic, asked for the moment you open the style step. Nothing leaves this device until you float in ----
 function myoAVUI() { const c = $('mcam'), m = $('mmic'); c.classList.toggle('on', MYO.av.cam); c.textContent = MYO.av.cam ? '🎥 cam on' : '🎥 cam off'; m.classList.toggle('on', MYO.av.mic); m.textContent = MYO.av.mic ? '🎙 mic on' : '🎙 mic off'; }
