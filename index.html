@@ -1087,7 +1087,8 @@ function rejoin(why) { if (!room || NET.busy) return; NET.busy = 1; try { room.l
   setTimeout(() => { NET.busy = 0; connect(); if (started && A_hi) setTimeout(() => A_hi.send(hiMsg()).catch(() => {}), 800); }, 400); }
 addEventListener('online', () => { if (NET.lost) { NET.lost = 0; rejoin('online'); } });
 addEventListener('offline', () => { NET.lost = 1; });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { NET.away = performance.now(); return; } if (room && started && performance.now() - NET.away > 20000) rejoin('woke'); else if (A_hi && started) A_hi.send(hiMsg()).catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { NET.away = performance.now(); return; } if (room && started && performance.now() - NET.away > 20000 && !liveLinks()) rejoin('woke'); /* v1.1: only rejoin if every link really died: a hidden tab on stream keeps its call */ else if (A_hi && started) A_hi.send(hiMsg()).catch(() => {}); });
+function liveLinks() { try { return Object.values(room.getPeers() || {}).some(pc => pc && (pc.connectionState === 'connected' || pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed')); } catch (e) { return false; } }
 function connect() {
   if (!window.Trystero || !window.RTCPeerConnection) { tip('This copy is offline: open it from its GitHub link to fly together.', 6000); return; }
   try { const cfg = { appId: APP, maxUsers: MAX, identity: 'none' }; if (Array.isArray(window.__RELAYS)) cfg.relayConfig = { urls: window.__RELAYS }; room = Trystero.joinRoom(cfg, CODE); } catch (e) { room = null; tip('Could not reach the sky network. Flying solo.', 6000); return; }
